@@ -2949,14 +2949,17 @@ let followupState = { reason: 'all', items: [] };
 function buildFollowupItems(rows) {
     const isAnemia = appState.activeMophIndicator === 'anemia-12m';
     const { hosnameCol } = trendGetCols();
+    const col = names => appState.headers.find(h => names.includes(h.toLowerCase()));
+    const idCol = col(['pid', 'hn']), fnameCol = col(['name', 'fname']), lnameCol = col(['lname']);
     // Merge repeat rows of the same child so one received/tested record clears them
     const kids = new Map();
     rows.forEach((r, i) => {
         const hos = hosnameCol ? String(r[hosnameCol] || '') : '';
-        const key = r['hn'] ? `${hos}|${r['hn']}` : `row${i}`;
+        const id = idCol ? String(r[idCol] ?? '').trim() : '';
+        const key = id ? `${hos}|${id}` : `row${i}`;
         let k = kids.get(key);
         if (!k) {
-            k = { hn: r['hn'] || '', name: `${r['fname'] || ''} ${r['lname'] || ''}`.trim(), hos,
+            k = { hn: id, name: `${fnameCol ? r[fnameCol] || '' : ''} ${lnameCol ? r[lnameCol] || '' : ''}`.trim(), hos,
                   age: cleanNumericValue(r['age_m']), birth: parseDateValue(r['birth']),
                   received: false, tested: false, anemic: false, risk: 'low' };
             kids.set(key, k);
@@ -2973,7 +2976,8 @@ function buildFollowupItems(rows) {
     kids.forEach(k => {
         const reasons = [];
         if (k.anemic) reasons.push('anemic');
-        if (!k.tested) reasons.push('not-tested');
+        // HCT/Hb screening is due at 6–12 months; older children in the iron cohort are not overdue
+        if (!k.tested && (isAnemia || k.age <= 12)) reasons.push('not-tested');
         if (!isAnemia && !k.received) reasons.push('not-received');
         if (!reasons.length) return;
         // Months left before the child leaves the indicator's age window
@@ -3037,18 +3041,22 @@ function renderFollowupSection(rows) {
     const tagHtml = it => it.reasons.map(r =>
         `<span style="display:inline-block;margin:1px 4px 1px 0;padding:1px 8px;border-radius:999px;font-size:0.75rem;color:#fff;background:${FOLLOWUP_REASONS[r].color};">${FOLLOWUP_REASONS[r].label}</span>`).join('');
     const leftHtml = it => it.left === null ? '-' :
-        `<span style="font-weight:600;color:${it.left <= 1 ? '#dc2626' : it.left <= 3 ? '#f59e0b' : 'inherit'};">${it.left} เดือน</span>`;
+        `<span style="font-weight:600;color:${it.left <= 1 ? '#dc2626' : it.left <= 3 ? '#f59e0b' : 'inherit'};">${it.left === 0 ? 'เดือนสุดท้าย' : it.left + ' เดือน'}</span>`;
     body.innerHTML = `
         <div style="overflow-x:auto;">
         <table style="width:100%;">
-            <thead><tr><th>#</th><th>HN</th><th>ชื่อ-สกุล</th><th>หน่วยบริการ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
+            <thead><tr><th>#</th><th>PID</th><th>ชื่อ-สกุล</th><th>หน่วยบริการ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
             <tbody>${list.slice(0, FOLLOWUP_LIMIT).map((it, i) => `<tr>
                 <td>${i + 1}</td><td>${escapeHtml(it.hn)}</td><td>${escapeHtml(it.name || '-')}</td>
-                <td>${escapeHtml(it.hos || '-')}</td><td>${it.age || '-'}</td><td>${tagHtml(it)}</td><td>${leftHtml(it)}</td>
+                <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td><td>${it.age || '-'}</td><td>${tagHtml(it)}</td><td>${leftHtml(it)}</td>
             </tr>`).join('')}</tbody>
         </table></div>
         ${list.length > FOLLOWUP_LIMIT ? `<p style="padding:8px 0;color:var(--text-muted);font-size:0.85rem;">แสดง ${FOLLOWUP_LIMIT} จาก ${list.length.toLocaleString()} ราย — ส่งออก CSV เพื่อดูทั้งหมด</p>` : ''}`;
     lucide.createIcons();
+}
+
+function shortHospitalName(name) {
+    return String(name || '').replace(/^โรงพยาบาลส่งเสริมสุขภาพตำบล\s*/, 'รพ.สต.').replace(/^สถานีอนามัย/, 'สอ.');
 }
 
 function followupItemsForReason() {
@@ -3060,7 +3068,7 @@ function exportFollowupCSV() {
     if (!isLoggedIn()) return;
     // Prefix formula-like cells so Excel won't execute them
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const lines = [['HN', 'ชื่อ-สกุล', 'หน่วยบริการ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
+    const lines = [['PID', 'ชื่อ-สกุล', 'หน่วยบริการ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
     followupItemsForReason().forEach(it => lines.push([it.hn, it.name, it.hos, it.age || '',
         it.reasons.map(r => FOLLOWUP_REASONS[r].label).join(' / '), it.left ?? ''].map(cell).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -3722,7 +3730,7 @@ function renderTable() {
                             td.textContent = formatDateString(val);
                         } else {
                             const cleanNum = cleanNumericValue(val);
-                            td.textContent = cleanNum.toLocaleString('th-TH', { maximumFractionDigits: 4 });
+                            td.textContent = cleanNum.toLocaleString('th-TH', { maximumFractionDigits: 4, useGrouping: false });
                             td.style.fontFamily = 'var(--font-display)';
                             td.style.fontWeight = '500';
                             td.style.textAlign = 'right';
@@ -3747,7 +3755,7 @@ function renderTable() {
                            header.toLowerCase() !== 'nation' && 
                            header.toLowerCase() !== 'cid') {
                     const cleanNum = cleanNumericValue(val);
-                    td.textContent = cleanNum.toLocaleString('th-TH', { maximumFractionDigits: 4 });
+                    td.textContent = cleanNum.toLocaleString('th-TH', { maximumFractionDigits: 4, useGrouping: false });
                     td.style.fontFamily = 'var(--font-display)';
                     td.style.fontWeight = '500';
                     td.style.textAlign = 'right';
@@ -4220,22 +4228,100 @@ async function loadLocalExcelFile(isSilent = false) {
 // Admin uploads push Excel to GitHub repo → all users fetch same file
 // ==========================================================================
 
+const UPLOAD_STEPS = ['เชื่อมต่อ server', 'เตรียมข้อมูล', 'อัปโหลดขึ้น GitHub', 'ตรวจว่าไฟล์บน server เป็นไฟล์ใหม่'];
+
+// Persistent panel: toasts vanish in seconds, so the admin could miss whether the upload really landed
+function createUploadProgress() {
+    document.getElementById('upload-progress')?.remove();
+    const box = document.createElement('div');
+    box.id = 'upload-progress';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:500;width:min(360px,92vw);background:var(--bg-card,#fff);color:var(--text-primary);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,0.2);font-size:0.9rem;';
+    const title = document.createElement('div');
+    title.style.cssText = 'display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px;';
+    const titleText = document.createElement('span');
+    titleText.textContent = '☁️ อัปโหลดข้อมูล';
+    const pct = document.createElement('span');
+    title.append(titleText, pct);
+    const bar = document.createElement('div');
+    bar.style.cssText = 'height:8px;background:rgba(100,116,139,0.2);border-radius:999px;overflow:hidden;margin-bottom:10px;';
+    const fill = document.createElement('div');
+    fill.style.cssText = 'height:100%;width:0;background:#0284c7;transition:width .3s;';
+    bar.append(fill);
+    const list = document.createElement('ol');
+    list.style.cssText = 'margin:0;padding-left:0;list-style:none;';
+    const items = UPLOAD_STEPS.map(s => { const li = document.createElement('li'); li.textContent = `⏳ ${s}`; li.style.opacity = '0.5'; list.append(li); return li; });
+    const note = document.createElement('div');
+    note.style.cssText = 'margin-top:10px;';
+    const close = document.createElement('button');
+    close.textContent = 'ปิด';
+    close.className = 'btn';
+    close.style.cssText = 'margin-top:10px;display:none;';
+    close.onclick = () => box.remove();
+    box.append(title, bar, list, note, close);
+    document.body.append(box);
+
+    const setPct = p => { fill.style.width = p + '%'; pct.textContent = p + '%'; };
+    setPct(0);
+    return {
+        step(i) {
+            items.forEach((li, j) => {
+                if (j < i) { li.textContent = `✅ ${UPLOAD_STEPS[j]}`; li.style.opacity = '1'; }
+                else if (j === i) { li.textContent = `🔄 ${UPLOAD_STEPS[j]}...`; li.style.opacity = '1'; }
+            });
+            setPct(Math.round(i / UPLOAD_STEPS.length * 100));
+        },
+        done(msg) {
+            items.forEach((li, j) => { li.textContent = `✅ ${UPLOAD_STEPS[j]}`; li.style.opacity = '1'; });
+            setPct(100);
+            fill.style.background = '#16a34a';
+            note.textContent = msg;
+            close.style.display = 'inline-flex';
+        },
+        fail(msg) {
+            const cur = items.find(li => li.textContent.startsWith('🔄'));
+            if (cur) cur.textContent = cur.textContent.replace('🔄', '❌').replace(/\.\.\.$/, '');
+            fill.style.background = '#dc2626';
+            note.style.color = '#dc2626';
+            note.textContent = msg;
+            close.style.display = 'inline-flex';
+        },
+    };
+}
+
+// Confirm GitHub now serves exactly the uploaded file (commit matches, byte size matches)
+async function verifyUploadedFile(commitSha, expectedSize) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt) await new Promise(r => setTimeout(r, 1500));
+        const latest = await getLatestDataCommit();
+        if (!latest || !latest.sha.startsWith(commitSha)) continue;
+        const res = await fetch(`https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${latest.sha}/${GITHUB_CONFIG.filePath}`, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const size = (await res.arrayBuffer()).byteLength;
+        return size === expectedSize ? { ok: true } : { ok: false, reason: `ขนาดไฟล์ไม่ตรง (บน server ${formatBytes(size)}, ที่อัปโหลด ${formatBytes(expectedSize)})` };
+    }
+    return { ok: false, reason: 'ยังยืนยันไฟล์บน server ไม่ได้ (GitHub อาจตอบช้า หรือเกินโควตา API)' };
+}
+
 /**
  * Push Excel file to GitHub via Cloudflare Worker proxy
  * Token เก็บใน Worker secret — ไม่ต้องตั้งค่าที่ browser
  */
 async function pushExcelToGitHub(arrayBuffer, originalFilename) {
     const workerUrl = GITHUB_CONFIG.workerUrl;
+    const uploadSize = arrayBuffer.byteLength;
+    const progress = createUploadProgress();
 
     try {
         // Step 1: ดึง SHA ของไฟล์เดิมจาก Worker
-        showToast('☁️ [1/3] กำลังเชื่อมต่อ...', 'info', 3000);
+        progress.step(0);
         const shaRes = await fetch(`${workerUrl}/sha?path=${GITHUB_CONFIG.filePath}`);
         const shaJson = await shaRes.json();
         const existingSha = shaJson.sha || null;
 
         // Step 2: แปลง ArrayBuffer → Base64
-        showToast('☁️ [2/3] กำลังเตรียมข้อมูล...', 'info', 3000);
+        progress.step(1);
         const base64 = arrayBufferToBase64(arrayBuffer);
 
         // Step 3: ดึง meta SHA
@@ -4254,7 +4340,7 @@ async function pushExcelToGitHub(arrayBuffer, originalFilename) {
         const metaContent = btoa(JSON.stringify(metaObj, null, 2));
 
         // Step 5: Push ผ่าน Worker
-        showToast('☁️ [3/3] กำลัง Push ข้อมูลขึ้น GitHub...', 'info', 4000);
+        progress.step(2);
         const uploadRes = await fetch(`${workerUrl}/upload`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -4270,24 +4356,23 @@ async function pushExcelToGitHub(arrayBuffer, originalFilename) {
         const result = await uploadRes.json();
 
         if (result.ok) {
-            const extraWarn = result.metaWarning ? `<br>⚠️ Metadata: ${result.metaWarning}` : '';
-            showToast(
-                `✅ Push สำเร็จ! (commit: ${result.commitSha})<br>` +
-                `⏱️ ผู้ใช้ทุกคนเห็นข้อมูลใหม่ทันทีเมื่อเปิดหรือรีเฟรชหน้า${extraWarn}`,
-                'success', 10000
-            );
             if (result.metaWarning) console.warn('meta push warning:', result.metaWarning);
-            console.log(`☁️ push success — commit: ${result.commitSha}`);
-        } else {
-            if (result.status === 401 || result.status === 403) {
-                showToast('❌ Worker token หมดอายุ — กรุณาแจ้ง Admin อัปเดต secret', 'error', 8000);
+            progress.step(3);
+            const check = await verifyUploadedFile(result.commitSha, uploadSize);
+            if (check.ok) {
+                progress.done(`✅ ไฟล์ ${formatBytes(uploadSize)} อยู่บน server แล้ว (commit ${result.commitSha}) ผู้ใช้ทุกคนเห็นข้อมูลใหม่เมื่อเปิดหรือรีเฟรชหน้า`);
             } else {
-                showToast(`❌ Push ไม่สำเร็จ (${result.status}): ${result.message}`, 'error', 6000);
+                progress.fail(`⚠️ อัปโหลดแล้ว (commit ${result.commitSha}) แต่${check.reason} ลองรีเฟรชหน้าเพื่อตรวจอีกครั้ง`);
             }
+        } else {
+            const msg = (result.status === 401 || result.status === 403)
+                ? 'Worker token หมดอายุ — กรุณาแจ้ง Admin อัปเดต secret'
+                : `อัปโหลดไม่สำเร็จ (${result.status}): ${result.message}`;
+            progress.fail(`❌ ${msg}`);
             console.error('push failed:', result);
         }
     } catch (e) {
-        showToast(`❌ เกิดข้อผิดพลาด: ${e.message}`, 'error', 6000);
+        progress.fail(`❌ เกิดข้อผิดพลาด: ${e.message}`);
         console.error('push error:', e);
     }
 }
