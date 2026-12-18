@@ -4059,6 +4059,19 @@ async function getFileLastCommitDate() {
     return null;
 }
 
+// raw URL ที่ระบุ commit SHA ไม่ติด CDN cache ~5 นาทีแบบ URL ที่ใช้ชื่อ branch
+async function getLatestDataCommit() {
+    try {
+        const res = await fetch(`https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/commits?path=${GITHUB_CONFIG.filePath}&sha=${GITHUB_CONFIG.branch}&per_page=1`,
+            { headers: { 'Accept': 'application/vnd.github+json' }, cache: 'no-store' });
+        if (!res.ok) return null;
+        const c = (await res.json())[0];
+        return c && /^[0-9a-f]{40}$/.test(c.sha) ? { sha: c.sha, date: c.commit.committer.date } : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 // ☁️ Fetch ไฟล์ข้อมูลกลางจาก GitHub (raw) — ทำงานทุกเครื่อง ทุก user
 async function loadLocalExcelFile(isSilent = false) {
     if (!isSilent) toggleLoader(true, "กำลังดึงข้อมูลล่าสุดจากเซิร์ฟเวอร์กลาง...");
@@ -4067,7 +4080,10 @@ async function loadLocalExcelFile(isSilent = false) {
         // ดึงจาก GitHub raw URL เพื่อให้ทุกเครื่องเห็นข้อมูลเดียวกัน
         // เพิ่ม cache-bust เพื่อไม่ให้ browser cache ไฟล์เก่า
         const cacheBust = Date.now();
-        const fetchUrl = `${DATASET_URL}?cb=${cacheBust}`;
+        const latest = await getLatestDataCommit();
+        const fetchUrl = latest
+            ? `https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${latest.sha}/${GITHUB_CONFIG.filePath}`
+            : `${DATASET_URL}?cb=${cacheBust}`;
 
         const response = await fetch(fetchUrl);
         if (!response.ok) throw new Error(`HTTP ${response.status}: ไม่พบไฟล์ข้อมูลบน server`);
@@ -4088,8 +4104,9 @@ async function loadLocalExcelFile(isSilent = false) {
         document.getElementById('val-sheets').textContent = sheetNames.length;
 
         // ดึงวันเวลานำเข้าข้อมูลจริงจาก Metadata JSON หรือ Commit ล่าสุดของ GitHub
-        let commitDateStr = null;
-        try {
+        // meta JSON is committed after the xlsx and may still be CDN-stale; the commit date is current
+        let commitDateStr = latest ? latest.date : null;
+        if (!commitDateStr) try {
             const metaUrl = `https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${GITHUB_CONFIG.branch}/tmp_exchange_data_meta.json?cb=${cacheBust}`;
             const metaResponse = await fetch(metaUrl);
             if (metaResponse.ok) {
@@ -4209,7 +4226,6 @@ async function loadLocalExcelFile(isSilent = false) {
  */
 async function pushExcelToGitHub(arrayBuffer, originalFilename) {
     const workerUrl = GITHUB_CONFIG.workerUrl;
-    const actionsUrl = `https://github.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/actions`;
 
     try {
         // Step 1: ดึง SHA ของไฟล์เดิมจาก Worker
@@ -4257,9 +4273,7 @@ async function pushExcelToGitHub(arrayBuffer, originalFilename) {
             const extraWarn = result.metaWarning ? `<br>⚠️ Metadata: ${result.metaWarning}` : '';
             showToast(
                 `✅ Push สำเร็จ! (commit: ${result.commitSha})<br>` +
-                `🚀 GitHub Actions กำลัง Deploy อัตโนมัติ — ` +
-                `<a href="${actionsUrl}" target="_blank" style="color:#0284c7;text-decoration:underline;">ดู Actions →</a><br>` +
-                `⏱️ ผู้ใช้ทุกคนจะเห็นข้อมูลใหม่ภายใน ~1-2 นาที${extraWarn}`,
+                `⏱️ ผู้ใช้ทุกคนเห็นข้อมูลใหม่ทันทีเมื่อเปิดหรือรีเฟรชหน้า${extraWarn}`,
                 'success', 10000
             );
             if (result.metaWarning) console.warn('meta push warning:', result.metaWarning);
