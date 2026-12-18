@@ -1,5 +1,5 @@
 // Bump this string on every deploy to invalidate old caches across all clients.
-const CACHE_NAME = 'mchmuk-v8-20261218';
+const CACHE_NAME = 'mchmuk-v9-20261218';
 const DATASET_URL = 'https://raw.githubusercontent.com/thering999/mchmuk/main/tmp_exchange_data.xlsx';
 // Must match IDB constants in app.js
 const IDB_NAME = 'mchmuk-offline';
@@ -21,7 +21,8 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', event => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS).catch(() => {}))
+        // cache: 'reload' skips the browser HTTP cache, which could hand back a stale index.html
+        caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' }))).catch(() => {}))
     );
     self.skipWaiting();
 });
@@ -73,7 +74,20 @@ self.addEventListener('fetch', event => {
         );
         return;
     }
-    // Cache-first for static assets
+    // Network-first for this site's own files so a deploy shows up on the next load; cache only when offline
+    if (url.origin === self.location.origin && event.request.method === 'GET') {
+        event.respondWith(
+            fetch(event.request, { cache: 'no-cache' }).then(response => {
+                if (response && response.status === 200) {
+                    const clone = response.clone();
+                    caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+                }
+                return response;
+            }).catch(() => caches.match(event.request, { ignoreSearch: true }))
+        );
+        return;
+    }
+    // Cache-first for third-party libraries
     event.respondWith(
         caches.match(event.request).then(cached => {
             if (cached) return cached;
