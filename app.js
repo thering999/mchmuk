@@ -2951,6 +2951,7 @@ function buildFollowupItems(rows) {
     const { hosnameCol, ampnameCol } = trendGetCols();
     const col = names => appState.headers.find(h => names.includes(h.toLowerCase()));
     const idCol = col(['pid', 'hn']), fnameCol = col(['name', 'fname']), lnameCol = col(['lname']);
+    const hoscodeCol = col(['hoscode', 'hospcode', 'hcode']), cidCol = col(['cid']);
     // Merge repeat rows of the same child so one received/tested record clears them
     const kids = new Map();
     rows.forEach((r, i) => {
@@ -2959,7 +2960,9 @@ function buildFollowupItems(rows) {
         const key = id ? `${hos}|${id}` : `row${i}`;
         let k = kids.get(key);
         if (!k) {
-            k = { amp: ampnameCol ? String(r[ampnameCol] || '') : '', hn: id, name: `${fnameCol ? r[fnameCol] || '' : ''} ${lnameCol ? r[lnameCol] || '' : ''}`.trim(), hos,
+            k = { amp: ampnameCol ? String(r[ampnameCol] || '') : '', hn: id,
+                  hoscode: hoscodeCol ? String(r[hoscodeCol] ?? '') : '', cid: cidCol ? String(r[cidCol] ?? '') : '',
+                  fname: fnameCol ? String(r[fnameCol] || '') : '', lname: lnameCol ? String(r[lnameCol] || '') : '', hos,
                   age: cleanNumericValue(r['age_m']), birth: parseDateValue(r['birth']),
                   received: false, tested: false, anemic: false, risk: 'low' };
             kids.set(key, k);
@@ -3065,15 +3068,22 @@ function renderFollowupView() {
     const list = followupItemsForReason();
     const tagHtml = it => it.reasons.map(r =>
         `<span style="display:inline-block;margin:1px 4px 1px 0;padding:1px 8px;border-radius:999px;font-size:0.75rem;color:#fff;background:${FOLLOWUP_REASONS[r].color};">${FOLLOWUP_REASONS[r].label}</span>`).join('');
+    const riskHtml = it => it.risk === 'high'
+        ? '<span style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.4);border-radius:12px;padding:2px 7px;font-size:0.7rem;font-weight:700;">สูง</span>'
+        : it.risk === 'medium'
+            ? '<span style="background:rgba(245,158,11,0.12);color:#d97706;border:1px solid rgba(245,158,11,0.4);border-radius:12px;padding:2px 7px;font-size:0.7rem;font-weight:700;">กลาง</span>'
+            : '<span style="color:var(--text-muted);font-size:0.75rem;">-</span>';
     const leftHtml = it => it.left === null ? '-' :
         `<span style="font-weight:600;color:${it.left <= 1 ? '#dc2626' : it.left <= 3 ? '#f59e0b' : 'inherit'};">${it.left === 0 ? 'เดือนสุดท้าย' : it.left + ' เดือน'}</span>`;
     body.innerHTML = `
         <div style="overflow-x:auto;">
         <table style="width:100%;">
-            <thead><tr><th>#</th><th>PID</th><th>ชื่อ-สกุล</th><th>อำเภอ</th><th>หน่วยบริการ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
+            <thead><tr><th>#</th><th>ความเสี่ยง</th><th>HOSCODE</th><th>HOSNAME</th><th>PID</th><th>CID</th><th>NAME</th><th>LNAME</th><th>อำเภอ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
             <tbody>${list.slice(0, FOLLOWUP_LIMIT).map((it, i) => `<tr>
-                <td>${i + 1}</td><td>${escapeHtml(it.hn)}</td><td>${escapeHtml(it.name || '-')}</td><td>${escapeHtml(it.amp || '-')}</td>
-                <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td><td>${it.age || '-'}</td><td>${tagHtml(it)}</td><td>${leftHtml(it)}</td>
+                <td>${i + 1}</td><td>${riskHtml(it)}</td><td>${escapeHtml(it.hoscode || '-')}</td>
+                <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td>
+                <td>${escapeHtml(it.hn || '-')}</td><td>${escapeHtml(it.cid || '-')}</td><td>${escapeHtml(it.fname || '-')}</td><td>${escapeHtml(it.lname || '-')}</td>
+                <td>${escapeHtml(it.amp || '-')}</td><td>${it.age || '-'}</td><td>${tagHtml(it)}</td><td>${leftHtml(it)}</td>
             </tr>`).join('')}</tbody>
         </table></div>
         ${list.length > FOLLOWUP_LIMIT ? `<p style="padding:8px 0;color:var(--text-muted);font-size:0.85rem;">แสดง ${FOLLOWUP_LIMIT} จาก ${list.length.toLocaleString()} ราย — ส่งออก CSV เพื่อดูทั้งหมด</p>` : ''}`;
@@ -3094,8 +3104,9 @@ function exportFollowupCSV() {
     if (!isLoggedIn()) return;
     // Prefix formula-like cells so Excel won't execute them
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const lines = [['PID', 'ชื่อ-สกุล', 'อำเภอ', 'หน่วยบริการ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
-    followupItemsForReason().forEach(it => lines.push([it.hn, it.name, it.amp, it.hos, it.age || '',
+    const riskLabel = { high: 'สูง', medium: 'กลาง', low: '' };
+    const lines = [['ความเสี่ยง', 'HOSCODE', 'HOSNAME', 'PID', 'CID', 'NAME', 'LNAME', 'อำเภอ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
+    followupItemsForReason().forEach(it => lines.push([riskLabel[it.risk], it.hoscode, it.hos, it.hn, it.cid, it.fname, it.lname, it.amp, it.age || '',
         it.reasons.map(r => FOLLOWUP_REASONS[r].label).join(' / '), it.left ?? ''].map(cell).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
