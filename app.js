@@ -3083,7 +3083,7 @@ function renderFollowupView() {
     body.innerHTML = `
         <div style="overflow-x:auto;">
         <table style="width:100%;">
-            <thead><tr><th>#</th><th title="สูง: โลหิตจางรุนแรง หรือยังไม่ได้เจาะ/รับยาและเหลือ ≤1 เดือน · กลาง: โลหิตจาง หรือเหลือ ≤3 เดือน · ต่ำ: ยังมีเวลา">ความเสี่ยง ⓘ</th><th>HOSCODE</th><th>HOSNAME</th><th>PID</th><th>CID</th><th>NAME</th><th>LNAME</th><th>อำเภอ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
+            <thead><tr><th>#</th><th>ความเสี่ยง</th><th>HOSCODE</th><th>HOSNAME</th><th>PID</th><th>CID</th><th>NAME</th><th>LNAME</th><th>อำเภอ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
             <tbody>${list.slice(0, FOLLOWUP_LIMIT).map((it, i) => `<tr>
                 <td>${i + 1}</td><td>${riskHtml(it)}</td><td>${escapeHtml(it.hoscode || '-')}</td>
                 <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td>

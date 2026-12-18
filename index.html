@@ -740,6 +740,16 @@
                     </label>
                 </div>
                 <div id="followup-tabs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
+                <div id="followup-legend" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px; padding:12px 14px; border-radius:12px; background:rgba(100,116,139,0.06); border:1px solid var(--border-light); font-size:0.85rem; color:var(--text-secondary);">
+                    <div style="font-weight:600; color:var(--text-primary);">เกณฑ์ระดับความเสี่ยง (เรียงลำดับการติดตาม สูง → กลาง → ต่ำ)</div>
+                    <div><span style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.4);border-radius:12px;padding:1px 8px;font-size:0.75rem;font-weight:700;">สูง</span>
+                        โลหิตจางรุนแรง (HCT &lt; 28% หรือ Hb &lt; 9 g/dL) หรือยังไม่ได้เจาะ/ยังไม่ได้รับยา และเหลือเวลาไม่เกิน 1 เดือน</div>
+                    <div><span style="background:rgba(245,158,11,0.12);color:#d97706;border:1px solid rgba(245,158,11,0.4);border-radius:12px;padding:1px 8px;font-size:0.75rem;font-weight:700;">กลาง</span>
+                        โลหิตจาง (HCT &lt; 33% หรือ Hb &lt; 11 g/dL) หรือยังไม่ได้เจาะ/ยังไม่ได้รับยา และเหลือเวลาไม่เกิน 3 เดือน</div>
+                    <div><span style="background:rgba(22,163,74,0.1);color:#16a34a;border:1px solid rgba(22,163,74,0.3);border-radius:12px;padding:1px 8px;font-size:0.75rem;font-weight:700;">ต่ำ</span>
+                        ต้องติดตาม แต่ยังมีเวลามากกว่า 3 เดือน</div>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">"เหลือเวลา" = จำนวนเดือนก่อนเด็กพ้นช่วงอายุของตัวชี้วัด (เจาะ HCT/Hb ภายใน 12 เดือน, รับยาน้ำเสริมธาตุเหล็กภายใน 12 เดือนหรือ 5 ปีตามกลุ่มอายุ) "เดือนสุดท้าย" = ต้องดำเนินการภายในเดือนนี้</div>
+                </div>
                 <div id="followup-body"></div>
             </section>
 
@@ -826,7 +836,7 @@
     <script src="auth.js?v=1.4.0"></script>
     
     <!-- Main Application Javascript Logic -->
-    <script src="app.js?v=1.7.7"></script>
+    <script src="app.js?v=1.7.8"></script>
 
     <!-- Data Quality Modal -->
     <div id="dq-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:400;backdrop-filter:blur(3px);" onclick="closeDQModal()">
