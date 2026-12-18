@@ -2991,10 +2991,15 @@ function buildFollowupItems(rows) {
         } else if (!isAnemia && k.age) {
             left = Math.max(0, (k.age <= 12 ? 12 : 60) - k.age);
         }
-        items.push({ ...k, reasons, left });
+        // Follow-up urgency: lab severity, else how soon the child ages out of the window
+        const overdue = reasons.some(r => r !== 'anemic');
+        let risk = k.risk;
+        if (risk !== 'high' && overdue && left !== null && left <= 1) risk = 'high';
+        else if (risk === 'low' && overdue && left !== null && left <= 3) risk = 'medium';
+        items.push({ ...k, reasons, left, risk });
     });
     const riskRank = { high: 0, medium: 1, low: 2 };
-    items.sort((a, b) => (b.anemic - a.anemic) || (riskRank[a.risk] - riskRank[b.risk]) ||
+    items.sort((a, b) => (riskRank[a.risk] - riskRank[b.risk]) || (b.anemic - a.anemic) ||
         ((a.left ?? 99) - (b.left ?? 99)));
     return items;
 }
@@ -3072,13 +3077,13 @@ function renderFollowupView() {
         ? '<span style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.4);border-radius:12px;padding:2px 7px;font-size:0.7rem;font-weight:700;">สูง</span>'
         : it.risk === 'medium'
             ? '<span style="background:rgba(245,158,11,0.12);color:#d97706;border:1px solid rgba(245,158,11,0.4);border-radius:12px;padding:2px 7px;font-size:0.7rem;font-weight:700;">กลาง</span>'
-            : '<span style="color:var(--text-muted);font-size:0.75rem;">-</span>';
+            : '<span style="background:rgba(22,163,74,0.1);color:#16a34a;border:1px solid rgba(22,163,74,0.3);border-radius:12px;padding:2px 7px;font-size:0.7rem;font-weight:700;">ต่ำ</span>';
     const leftHtml = it => it.left === null ? '-' :
         `<span style="font-weight:600;color:${it.left <= 1 ? '#dc2626' : it.left <= 3 ? '#f59e0b' : 'inherit'};">${it.left === 0 ? 'เดือนสุดท้าย' : it.left + ' เดือน'}</span>`;
     body.innerHTML = `
         <div style="overflow-x:auto;">
         <table style="width:100%;">
-            <thead><tr><th>#</th><th>ความเสี่ยง</th><th>HOSCODE</th><th>HOSNAME</th><th>PID</th><th>CID</th><th>NAME</th><th>LNAME</th><th>อำเภอ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
+            <thead><tr><th>#</th><th title="สูง: โลหิตจางรุนแรง หรือยังไม่ได้เจาะ/รับยาและเหลือ ≤1 เดือน · กลาง: โลหิตจาง หรือเหลือ ≤3 เดือน · ต่ำ: ยังมีเวลา">ความเสี่ยง ⓘ</th><th>HOSCODE</th><th>HOSNAME</th><th>PID</th><th>CID</th><th>NAME</th><th>LNAME</th><th>อำเภอ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
             <tbody>${list.slice(0, FOLLOWUP_LIMIT).map((it, i) => `<tr>
                 <td>${i + 1}</td><td>${riskHtml(it)}</td><td>${escapeHtml(it.hoscode || '-')}</td>
                 <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td>
@@ -3104,7 +3109,7 @@ function exportFollowupCSV() {
     if (!isLoggedIn()) return;
     // Prefix formula-like cells so Excel won't execute them
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const riskLabel = { high: 'สูง', medium: 'กลาง', low: '' };
+    const riskLabel = { high: 'สูง', medium: 'กลาง', low: 'ต่ำ' };
     const lines = [['ความเสี่ยง', 'HOSCODE', 'HOSNAME', 'PID', 'CID', 'NAME', 'LNAME', 'อำเภอ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
     followupItemsForReason().forEach(it => lines.push([riskLabel[it.risk], it.hoscode, it.hos, it.hn, it.cid, it.fname, it.lname, it.amp, it.age || '',
         it.reasons.map(r => FOLLOWUP_REASONS[r].label).join(' / '), it.left ?? ''].map(cell).join(',')));
