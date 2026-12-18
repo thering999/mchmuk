@@ -2944,11 +2944,11 @@ function renderTrendSection(rows) {
 // 📋 Follow-up list — children needing action (names shown only when logged in)
 // ==========================================================================
 const FOLLOWUP_LIMIT = 300;
-let followupState = { reason: 'all', items: [] };
+let followupState = { reason: 'all', district: 'all', hospital: 'all', items: [], view: null };
 
 function buildFollowupItems(rows) {
     const isAnemia = appState.activeMophIndicator === 'anemia-12m';
-    const { hosnameCol } = trendGetCols();
+    const { hosnameCol, ampnameCol } = trendGetCols();
     const col = names => appState.headers.find(h => names.includes(h.toLowerCase()));
     const idCol = col(['pid', 'hn']), fnameCol = col(['name', 'fname']), lnameCol = col(['lname']);
     // Merge repeat rows of the same child so one received/tested record clears them
@@ -2959,7 +2959,7 @@ function buildFollowupItems(rows) {
         const key = id ? `${hos}|${id}` : `row${i}`;
         let k = kids.get(key);
         if (!k) {
-            k = { hn: id, name: `${fnameCol ? r[fnameCol] || '' : ''} ${lnameCol ? r[lnameCol] || '' : ''}`.trim(), hos,
+            k = { amp: ampnameCol ? String(r[ampnameCol] || '') : '', hn: id, name: `${fnameCol ? r[fnameCol] || '' : ''} ${lnameCol ? r[lnameCol] || '' : ''}`.trim(), hos,
                   age: cleanNumericValue(r['age_m']), birth: parseDateValue(r['birth']),
                   received: false, tested: false, anemic: false, risk: 'low' };
             kids.set(key, k);
@@ -3009,8 +3009,33 @@ function renderFollowupSection(rows) {
     sec.style.display = 'block';
 
     followupState.items = buildFollowupItems(rows || []);
-    const counts = { all: followupState.items.length };
-    followupState.items.forEach(it => it.reasons.forEach(r => { counts[r] = (counts[r] || 0) + 1; }));
+    renderFollowupView();
+}
+
+function fillFollowupSelect(el, values, current, allLabel, label = v => v) {
+    el.innerHTML = `<option value="all">${allLabel}</option>` +
+        values.map(v => `<option value="${escapeHtml(v)}"${v === current ? ' selected' : ''}>${escapeHtml(label(v))}</option>`).join('');
+}
+
+function renderFollowupView() {
+    const all = followupState.items;
+    const sortTh = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+
+    const districts = sortTh(all.map(it => it.amp));
+    if (!districts.includes(followupState.district)) followupState.district = 'all';
+    const inDistrict = followupState.district === 'all' ? all : all.filter(it => it.amp === followupState.district);
+    const hospitals = sortTh(inDistrict.map(it => it.hos));
+    if (!hospitals.includes(followupState.hospital)) followupState.hospital = 'all';
+    followupState.view = followupState.hospital === 'all' ? inDistrict : inDistrict.filter(it => it.hos === followupState.hospital);
+
+    const distEl = document.getElementById('followup-district');
+    const hosEl = document.getElementById('followup-hospital');
+    distEl.closest('label').style.display = districts.length ? 'flex' : 'none';
+    fillFollowupSelect(distEl, districts, followupState.district, `ทุกอำเภอ (${all.length.toLocaleString()} ราย)`);
+    fillFollowupSelect(hosEl, hospitals, followupState.hospital, `ทุกหน่วยบริการ (${inDistrict.length.toLocaleString()} ราย)`, shortHospitalName);
+
+    const counts = { all: followupState.view.length };
+    followupState.view.forEach(it => it.reasons.forEach(r => { counts[r] = (counts[r] || 0) + 1; }));
     const keys = ['all', ...Object.keys(FOLLOWUP_REASONS).filter(r => counts[r])];
     if (!keys.includes(followupState.reason)) followupState.reason = 'all';
 
@@ -3019,7 +3044,7 @@ function renderFollowupSection(rows) {
         `${r === 'all' ? 'ทั้งหมด' : FOLLOWUP_REASONS[r].label} (${(counts[r] || 0).toLocaleString()})</button>`).join('');
     document.querySelectorAll('#followup-tabs [data-followup]').forEach(b => b.addEventListener('click', () => {
         followupState.reason = b.dataset.followup;
-        renderFollowupSection(rows);
+        renderFollowupView();
     }));
 
     const csvBtn = document.getElementById('btn-followup-csv');
@@ -3045,9 +3070,9 @@ function renderFollowupSection(rows) {
     body.innerHTML = `
         <div style="overflow-x:auto;">
         <table style="width:100%;">
-            <thead><tr><th>#</th><th>PID</th><th>ชื่อ-สกุล</th><th>หน่วยบริการ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
+            <thead><tr><th>#</th><th>PID</th><th>ชื่อ-สกุล</th><th>อำเภอ</th><th>หน่วยบริการ</th><th>อายุ (เดือน)</th><th>สิ่งที่ต้องทำ</th><th>เหลือเวลา</th></tr></thead>
             <tbody>${list.slice(0, FOLLOWUP_LIMIT).map((it, i) => `<tr>
-                <td>${i + 1}</td><td>${escapeHtml(it.hn)}</td><td>${escapeHtml(it.name || '-')}</td>
+                <td>${i + 1}</td><td>${escapeHtml(it.hn)}</td><td>${escapeHtml(it.name || '-')}</td><td>${escapeHtml(it.amp || '-')}</td>
                 <td style="white-space:normal;max-width:none;min-width:220px;" title="${escapeHtml(it.hos)}">${escapeHtml(shortHospitalName(it.hos) || '-')}</td><td>${it.age || '-'}</td><td>${tagHtml(it)}</td><td>${leftHtml(it)}</td>
             </tr>`).join('')}</tbody>
         </table></div>
@@ -3061,15 +3086,16 @@ function shortHospitalName(name) {
 
 function followupItemsForReason() {
     const r = followupState.reason;
-    return r === 'all' ? followupState.items : followupState.items.filter(it => it.reasons.includes(r));
+    const view = followupState.view || followupState.items;
+    return r === 'all' ? view : view.filter(it => it.reasons.includes(r));
 }
 
 function exportFollowupCSV() {
     if (!isLoggedIn()) return;
     // Prefix formula-like cells so Excel won't execute them
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const lines = [['PID', 'ชื่อ-สกุล', 'หน่วยบริการ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
-    followupItemsForReason().forEach(it => lines.push([it.hn, it.name, it.hos, it.age || '',
+    const lines = [['PID', 'ชื่อ-สกุล', 'อำเภอ', 'หน่วยบริการ', 'อายุ (เดือน)', 'สิ่งที่ต้องทำ', 'เหลือเวลา (เดือน)'].map(cell).join(',')];
+    followupItemsForReason().forEach(it => lines.push([it.hn, it.name, it.amp, it.hos, it.age || '',
         it.reasons.map(r => FOLLOWUP_REASONS[r].label).join(' / '), it.left ?? ''].map(cell).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -3079,6 +3105,15 @@ function exportFollowupCSV() {
     URL.revokeObjectURL(a.href);
 }
 document.getElementById('btn-followup-csv')?.addEventListener('click', exportFollowupCSV);
+document.getElementById('followup-district')?.addEventListener('change', e => {
+    followupState.district = e.target.value;
+    followupState.hospital = 'all';
+    renderFollowupView();
+});
+document.getElementById('followup-hospital')?.addEventListener('change', e => {
+    followupState.hospital = e.target.value;
+    renderFollowupView();
+});
 
 const THAI_MONTHS_SHORT = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 // FY month order: Oct(9),Nov(10),Dec(11),Jan(0)..Sep(8)

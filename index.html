@@ -729,6 +729,16 @@
                     <span class="chart-title"><i data-lucide="clipboard-list"></i> รายชื่อเด็กที่ต้องติดตาม</span>
                     <button class="btn" id="btn-followup-csv" style="display:none;"><i data-lucide="download"></i> ส่งออก CSV</button>
                 </div>
+                <div id="followup-filters" style="display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-weight:600; color:var(--text-secondary);">
+                        <i data-lucide="map-pin" style="width:16px;height:16px;"></i> อำเภอ:
+                        <select id="followup-district" style="padding:8px 12px; border-radius:10px; border:1px solid var(--border-light); background:var(--bg-card,#fff); color:var(--text-primary); min-width:200px;"></select>
+                    </label>
+                    <label style="display:flex; align-items:center; gap:8px; font-weight:600; color:var(--text-secondary);">
+                        <i data-lucide="building-2" style="width:16px;height:16px;"></i> หน่วยบริการ:
+                        <select id="followup-hospital" style="padding:8px 12px; border-radius:10px; border:1px solid var(--border-light); background:var(--bg-card,#fff); color:var(--text-primary); min-width:260px;"></select>
+                    </label>
+                </div>
                 <div id="followup-tabs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
                 <div id="followup-body"></div>
             </section>
@@ -816,7 +826,7 @@
     <script src="auth.js?v=1.4.0"></script>
     
     <!-- Main Application Javascript Logic -->
-    <script src="app.js?v=1.7.4"></script>
+    <script src="app.js?v=1.7.5"></script>
 
     <!-- Data Quality Modal -->
     <div id="dq-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:400;backdrop-filter:blur(3px);" onclick="closeDQModal()">
