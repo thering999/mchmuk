@@ -723,6 +723,16 @@
                 </div>
             </section>
 
+            <!-- Follow-up List (MOPH mode only) -->
+            <section id="followup-section" class="table-card" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                    <span class="chart-title"><i data-lucide="clipboard-list"></i> รายชื่อเด็กที่ต้องติดตาม</span>
+                    <button class="btn" id="btn-followup-csv" style="display:none;"><i data-lucide="download"></i> ส่งออก CSV</button>
+                </div>
+                <div id="followup-tabs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
+                <div id="followup-body"></div>
+            </section>
+
             <!-- Interactive Cyber-Grid Table -->
             <section class="table-card" style="position: relative;">
                 <!-- PDPA Lock Screen Overlay -->
@@ -806,7 +816,7 @@
     <script src="auth.js?v=1.4.0"></script>
     
     <!-- Main Application Javascript Logic -->
-    <script src="app.js?v=1.7.1"></script>
+    <script src="app.js?v=1.7.2"></script>
 
     <!-- Data Quality Modal -->
     <div id="dq-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:400;backdrop-filter:blur(3px);" onclick="closeDQModal()">
