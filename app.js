@@ -4001,17 +4001,23 @@ async function openDistrictDownload(sha, dateStr) {
         const keys = Object.keys(rows[0]);
         const distNameKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_name' || l === 'ampname' || l === 'amphurname' || l === 'district' || l.includes('อำเภอ'); });
         const distCodeKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_code' || l === 'ampcode' || l === 'amphurcode' || l === 'districtcode'; });
+        const hoscodeKey = keys.find(k => k.toLowerCase() === 'hoscode');
 
-        // Collect unique districts
+        // Collect unique districts — prefer explicit column, fall back to MUKDAHAN_HOSPITALS lookup
         const distMap = new Map();
         rows.forEach(r => {
             const name = distNameKey ? String(r[distNameKey] || '').trim() : '';
             const code = distCodeKey ? String(r[distCodeKey] || '').trim() : '';
-            if (name) distMap.set(code || name, name);
-            else if (code) distMap.set(code, code);
+            if (name) { distMap.set(code || name, name); return; }
+            if (code) { distMap.set(code, code); return; }
+            // Lookup via hoscode
+            if (hoscodeKey && window.MUKDAHAN_HOSPITALS) {
+                const hinfo = MUKDAHAN_HOSPITALS[String(r[hoscodeKey] || '').trim()];
+                if (hinfo) distMap.set(hinfo.amp_code || hinfo.amp_name, hinfo.amp_name);
+            }
         });
 
-        if (!distMap.size) throw new Error('ไม่พบคอลัมน์อำเภอในไฟล์');
+        if (!distMap.size) throw new Error('ไม่พบข้อมูลอำเภอในไฟล์');
 
         const sortedDistricts = [...distMap.entries()].sort((a, b) => a[1].localeCompare(b[1], 'th'));
 
@@ -4054,13 +4060,20 @@ async function doDistrictDownload(sha, shortSha) {
         const keys = Object.keys(rows[0]);
         const distCodeKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_code' || l === 'ampcode' || l === 'amphurcode' || l === 'districtcode'; });
         const distNameKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_name' || l === 'ampname' || l === 'amphurname' || l === 'district' || l.includes('อำเภอ'); });
+        const hoscodeKey = keys.find(k => k.toLowerCase() === 'hoscode');
 
         let filtered = rows;
         if (distVal !== '__all__') {
             filtered = rows.filter(r => {
                 const code = distCodeKey ? String(r[distCodeKey] || '').trim() : '';
                 const name = distNameKey ? String(r[distNameKey] || '').trim() : '';
-                return code === distVal || name === distVal;
+                if (code === distVal || name === distVal) return true;
+                // Lookup via MUKDAHAN_HOSPITALS
+                if (hoscodeKey && window.MUKDAHAN_HOSPITALS) {
+                    const hinfo = MUKDAHAN_HOSPITALS[String(r[hoscodeKey] || '').trim()];
+                    if (hinfo) return (hinfo.amp_code || hinfo.amp_name) === distVal;
+                }
+                return false;
             });
         }
 
