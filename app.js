@@ -3969,6 +3969,117 @@ function exportJSON() {
 
 // Download History — fetch commit list from GitHub and show download links
 let _dhCommits = null; // cached commits
+let _dhParsedCache = {}; // sha → { rows, sheetName } to avoid re-fetching
+
+// District-split download: load Excel at sha, parse, let user pick district
+async function openDistrictDownload(sha, dateStr) {
+    const modal = document.getElementById('dh-district-modal');
+    const content = document.getElementById('dh-district-content');
+    modal.style.display = 'flex';
+    content.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:0.85rem;">
+        <i data-lucide="loader" style="width:20px;height:20px;animation:spin 1s linear infinite;vertical-align:middle;"></i>
+        <div style="margin-top:10px;">กำลังโหลดข้อมูล...</div>
+    </div>`;
+    if (window.lucide) lucide.createIcons();
+
+    try {
+        let parsed = _dhParsedCache[sha];
+        if (!parsed) {
+            const url = `https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${sha}/${GITHUB_CONFIG.filePath}`;
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`ดาวน์โหลดไฟล์ไม่ได้: ${res.status}`);
+            const buffer = await res.arrayBuffer();
+            const result = await parseExcelWithWorker(buffer.slice(0), null);
+            parsed = { rows: result.rows, sheetName: result.sheetName || 'Sheet1', buffer };
+            _dhParsedCache[sha] = parsed;
+        }
+
+        // Find district column
+        const rows = parsed.rows;
+        if (!rows.length) throw new Error('ไม่พบข้อมูลในไฟล์');
+
+        const keys = Object.keys(rows[0]);
+        const distNameKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_name' || l === 'ampname' || l === 'amphurname' || l === 'district' || l.includes('อำเภอ'); });
+        const distCodeKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_code' || l === 'ampcode' || l === 'amphurcode' || l === 'districtcode'; });
+
+        // Collect unique districts
+        const distMap = new Map();
+        rows.forEach(r => {
+            const name = distNameKey ? String(r[distNameKey] || '').trim() : '';
+            const code = distCodeKey ? String(r[distCodeKey] || '').trim() : '';
+            if (name) distMap.set(code || name, name);
+            else if (code) distMap.set(code, code);
+        });
+
+        if (!distMap.size) throw new Error('ไม่พบคอลัมน์อำเภอในไฟล์');
+
+        const sortedDistricts = [...distMap.entries()].sort((a, b) => a[1].localeCompare(b[1], 'th'));
+
+        const shortSha = sha.slice(0, 7);
+        content.innerHTML = `
+            <div style="margin-bottom:14px;">
+                <div style="font-size:0.9rem;font-weight:600;color:var(--text-primary);margin-bottom:4px;">เลือกอำเภอที่ต้องการดาวน์โหลด</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">${dateStr} · ${rows.length.toLocaleString()} แถว · ${distMap.size} อำเภอ</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+                <select id="dh-dist-select" class="form-select" style="flex:1;min-width:180px;font-size:0.85rem;">
+                    <option value="__all__">ทุกอำเภอ (ทั้งหมด)</option>
+                    ${sortedDistricts.map(([code, name]) => `<option value="${code}">${name}</option>`).join('')}
+                </select>
+                <button class="btn" id="dh-dist-dl-btn" onclick="doDistrictDownload('${sha}','${shortSha}')" style="padding:6px 18px;font-size:0.85rem;display:inline-flex;align-items:center;gap:6px;">
+                    <i data-lucide="download" style="width:14px;height:14px;"></i> ดาวน์โหลด
+                </button>
+            </div>
+            <div id="dh-dist-status" style="font-size:0.78rem;color:var(--text-muted);min-height:18px;"></div>
+        `;
+        if (window.lucide) lucide.createIcons();
+    } catch (e) {
+        content.innerHTML = `<div style="color:var(--neon-pink);font-size:0.85rem;padding:16px;">เกิดข้อผิดพลาด: ${e.message}</div>`;
+    }
+}
+
+async function doDistrictDownload(sha, shortSha) {
+    const btn = document.getElementById('dh-dist-dl-btn');
+    const status = document.getElementById('dh-dist-status');
+    const distVal = document.getElementById('dh-dist-select').value;
+    const distText = document.getElementById('dh-dist-select').selectedOptions[0].text;
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader" style="width:14px;height:14px;animation:spin 1s linear infinite;"></i> กำลังสร้างไฟล์...`;
+    if (window.lucide) lucide.createIcons();
+    status.textContent = '';
+
+    try {
+        const parsed = _dhParsedCache[sha];
+        const rows = parsed.rows;
+        const keys = Object.keys(rows[0]);
+        const distCodeKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_code' || l === 'ampcode' || l === 'amphurcode' || l === 'districtcode'; });
+        const distNameKey = keys.find(k => { const l = k.toLowerCase(); return l === 'amp_name' || l === 'ampname' || l === 'amphurname' || l === 'district' || l.includes('อำเภอ'); });
+
+        let filtered = rows;
+        if (distVal !== '__all__') {
+            filtered = rows.filter(r => {
+                const code = distCodeKey ? String(r[distCodeKey] || '').trim() : '';
+                const name = distNameKey ? String(r[distNameKey] || '').trim() : '';
+                return code === distVal || name === distVal;
+            });
+        }
+
+        if (!filtered.length) { status.textContent = 'ไม่พบข้อมูลของอำเภอที่เลือก'; btn.disabled = false; btn.innerHTML = `<i data-lucide="download" style="width:14px;height:14px;"></i> ดาวน์โหลด`; if(window.lucide) lucide.createIcons(); return; }
+
+        // Strip internal keys
+        const cleanRows = filtered.map(r => { const o = {...r}; delete o.__rowIdx__; return o; });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cleanRows), 'ข้อมูล');
+        const safeDistrict = distVal === '__all__' ? 'ทุกอำเภอ' : distText.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9]/g, '_');
+        XLSX.writeFile(wb, `data_${shortSha}_${safeDistrict}.xlsx`);
+        status.textContent = `ดาวน์โหลดแล้ว: ${filtered.length.toLocaleString()} แถว`;
+    } catch (e) {
+        status.textContent = `เกิดข้อผิดพลาด: ${e.message}`;
+    }
+    btn.disabled = false;
+    btn.innerHTML = `<i data-lucide="download" style="width:14px;height:14px;"></i> ดาวน์โหลด`;
+    if (window.lucide) lucide.createIcons();
+}
 
 const _thaiMonths = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 function _fmtDateTH(iso) {
@@ -4017,9 +4128,14 @@ function filterDownloadHistory() {
                     &nbsp;·&nbsp;<code style="font-size:0.7rem;opacity:0.6;">${shortSha}</code>
                 </div>
             </div>
-            <a href="${dlUrl}" download="data_${shortSha}.xlsx" class="btn btn-secondary" style="padding:5px 14px;font-size:0.78rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;text-decoration:none;" title="ดาวน์โหลด ${dateStr}">
-                <i data-lucide="download" style="width:13px;height:13px;"></i> ดาวน์โหลด
-            </a>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+                <a href="${dlUrl}" download="data_${shortSha}.xlsx" class="btn btn-secondary" style="padding:5px 12px;font-size:0.78rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;text-decoration:none;" title="ดาวน์โหลดทั้งหมด">
+                    <i data-lucide="download" style="width:13px;height:13px;"></i> ทั้งหมด
+                </a>
+                <button class="btn" onclick="openDistrictDownload('${sha}','${dateStr}')" style="padding:5px 12px;font-size:0.78rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,var(--neon-cyan),var(--neon-blue));border-color:var(--neon-cyan);" title="ดาวน์โหลดแยกอำเภอ">
+                    <i data-lucide="map-pin" style="width:13px;height:13px;"></i> แยกอำเภอ
+                </button>
+            </div>
         </div>`;
     }).join('');
     if (window.lucide) lucide.createIcons();

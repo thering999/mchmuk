@@ -413,6 +413,19 @@
             </div>
         </section>
 
+        <!-- District-split download modal -->
+        <div id="dh-district-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;" onclick="if(event.target===this)this.style.display='none'">
+            <div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:16px;padding:24px 28px;max-width:480px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                    <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.95rem;color:var(--text-primary);">
+                        <i data-lucide="map-pin" style="width:18px;height:18px;color:var(--neon-cyan);"></i> ดาวน์โหลดแยกอำเภอ
+                    </div>
+                    <button onclick="document.getElementById('dh-district-modal').style.display='none'" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1.2rem;line-height:1;">✕</button>
+                </div>
+                <div id="dh-district-content"></div>
+            </div>
+        </div>
+
         <!-- 📥 Download History Panel -->
         <section class="upload-container" id="download-history-panel" style="display: none; margin-top: 0;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
