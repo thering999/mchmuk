@@ -3968,12 +3968,70 @@ function exportJSON() {
 }
 
 // Download History — fetch commit list from GitHub and show download links
+let _dhCommits = null; // cached commits
+
+const _thaiMonths = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function _fmtDateTH(iso) {
+    const d = new Date(iso);
+    const y = d.getFullYear() + 543;
+    return `${d.getDate()} ${_thaiMonths[d.getMonth()]} ${y} เวลา ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} น.`;
+}
+// fiscal year from JS Date: Oct-Dec → year+543, Jan-Sep → year+542
+function _fyFromDate(d) { return d.getMonth() >= 9 ? d.getFullYear() + 543 : d.getFullYear() + 542; }
+
+function filterDownloadHistory() {
+    if (!_dhCommits) return;
+    const fy = document.getElementById('dh-filter-fy').value;
+    const mon = document.getElementById('dh-filter-month').value;
+    const list = document.getElementById('download-history-list');
+
+    const filtered = _dhCommits.filter((c, i) => {
+        const d = new Date(c.commit.committer.date);
+        if (fy !== 'all' && _fyFromDate(d) !== Number(fy)) return false;
+        if (mon !== 'all' && d.getMonth() + 1 !== Number(mon)) return false;
+        return true;
+    });
+
+    document.getElementById('dh-count').textContent = `พบ ${filtered.length} รายการ`;
+
+    if (!filtered.length) {
+        list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:0.85rem;">ไม่พบข้อมูลในช่วงที่เลือก</div>`;
+        return;
+    }
+
+    list.innerHTML = filtered.map((c, i) => {
+        const sha = c.sha;
+        const shortSha = sha.slice(0, 7);
+        const dateStr = _fmtDateTH(c.commit.committer.date);
+        const msg = c.commit.message.replace(/\(tmp_exchange_data\.xlsx\)/g, '').trim();
+        const dlUrl = `https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${sha}/${GITHUB_CONFIG.filePath}`;
+        const isLatest = c.sha === _dhCommits[0].sha;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:${isLatest ? 'rgba(2,132,199,0.07)' : 'rgba(241,245,249,0.6)'};border:1px solid ${isLatest ? 'rgba(2,132,199,0.25)' : 'rgba(15,23,42,0.08)'};border-radius:10px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:0;">
+                <div style="font-size:0.82rem;color:var(--text-primary);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${isLatest ? '<span style="background:rgba(2,132,199,0.15);color:#0284c7;font-size:0.7rem;padding:1px 7px;border-radius:20px;margin-right:6px;font-weight:700;">ล่าสุด</span>' : ''}${msg}
+                </div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
+                    <i data-lucide="calendar" style="width:11px;height:11px;vertical-align:middle;"></i> ${dateStr}
+                    &nbsp;·&nbsp;<code style="font-size:0.7rem;opacity:0.6;">${shortSha}</code>
+                </div>
+            </div>
+            <a href="${dlUrl}" download="data_${shortSha}.xlsx" class="btn btn-secondary" style="padding:5px 14px;font-size:0.78rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;text-decoration:none;" title="ดาวน์โหลด ${dateStr}">
+                <i data-lucide="download" style="width:13px;height:13px;"></i> ดาวน์โหลด
+            </a>
+        </div>`;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
 async function openDownloadHistory() {
     const panel = document.getElementById('download-history-panel');
-    const list = document.getElementById('download-history-list');
     panel.style.display = 'block';
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
+    if (_dhCommits) { filterDownloadHistory(); return; }
+
+    const list = document.getElementById('download-history-list');
     list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:0.85rem;">
         <i data-lucide="loader" style="width:18px;height:18px;animation:spin 1s linear infinite;vertical-align:middle;"></i> กำลังโหลดประวัติ...
     </div>`;
@@ -3985,43 +4043,20 @@ async function openDownloadHistory() {
             { headers: { 'Accept': 'application/vnd.github+json' }, cache: 'no-store' }
         );
         if (!res.ok) throw new Error(`GitHub API: ${res.status}`);
-        const commits = await res.json();
+        _dhCommits = await res.json();
 
-        if (!commits.length) {
+        if (!_dhCommits.length) {
             list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:0.85rem;">ไม่พบประวัติการอัปโหลด</div>`;
             return;
         }
 
-        const thaiMonths = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-        function fmtDate(iso) {
-            const d = new Date(iso);
-            const y = d.getFullYear() + 543;
-            return `${d.getDate()} ${thaiMonths[d.getMonth()]} ${y} เวลา ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} น.`;
-        }
+        // Populate fiscal year options from actual commits
+        const fySet = new Set(_dhCommits.map(c => _fyFromDate(new Date(c.commit.committer.date))));
+        const fySelect = document.getElementById('dh-filter-fy');
+        fySelect.innerHTML = '<option value="all">ทุกปีงบ</option>' +
+            [...fySet].sort((a,b) => b-a).map(y => `<option value="${y}">ปีงบ ${y}</option>`).join('');
 
-        list.innerHTML = commits.map((c, i) => {
-            const sha = c.sha;
-            const shortSha = sha.slice(0, 7);
-            const dateStr = fmtDate(c.commit.committer.date);
-            const msg = c.commit.message.replace(/\(tmp_exchange_data\.xlsx\)/g, '').trim();
-            const dlUrl = `https://raw.githubusercontent.com/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/${sha}/${GITHUB_CONFIG.filePath}`;
-            const isLatest = i === 0;
-            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:${isLatest ? 'rgba(2,132,199,0.07)' : 'rgba(241,245,249,0.6)'};border:1px solid ${isLatest ? 'rgba(2,132,199,0.25)' : 'rgba(15,23,42,0.08)'};border-radius:10px;flex-wrap:wrap;">
-                <div style="flex:1;min-width:0;">
-                    <div style="font-size:0.82rem;color:var(--text-primary);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                        ${isLatest ? '<span style="background:rgba(2,132,199,0.15);color:#0284c7;font-size:0.7rem;padding:1px 7px;border-radius:20px;margin-right:6px;font-weight:700;">ล่าสุด</span>' : ''}${msg}
-                    </div>
-                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-                        <i data-lucide="calendar" style="width:11px;height:11px;vertical-align:middle;"></i> ${dateStr}
-                        &nbsp;·&nbsp;<code style="font-size:0.7rem;opacity:0.6;">${shortSha}</code>
-                    </div>
-                </div>
-                <a href="${dlUrl}" download="data_${shortSha}.xlsx" class="btn btn-secondary" style="padding:5px 14px;font-size:0.78rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;text-decoration:none;" title="ดาวน์โหลด ${dateStr}">
-                    <i data-lucide="download" style="width:13px;height:13px;"></i> ดาวน์โหลด
-                </a>
-            </div>`;
-        }).join('');
-        if (window.lucide) lucide.createIcons();
+        filterDownloadHistory();
     } catch (e) {
         list.innerHTML = `<div style="text-align:center;color:var(--neon-pink);padding:20px;font-size:0.85rem;">โหลดประวัติไม่ได้: ${e.message}</div>`;
     }
