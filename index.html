@@ -404,6 +404,30 @@
                     <span class="info-label"><i data-lucide="check-circle-2"></i> สถานะ</span>
                     <span class="status-badge pending" id="val-status">พร้อมทำงาน</span>
                 </div>
+                <div class="info-row" style="margin-top: 4px;">
+                    <span class="info-label"></span>
+                    <button class="btn btn-secondary" onclick="openDownloadHistory()" style="padding: 5px 14px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px;">
+                        <i data-lucide="history" style="width: 14px; height: 14px;"></i> ดาวน์โหลดข้อมูลเก่า
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 📥 Download History Panel -->
+        <section class="upload-container" id="download-history-panel" style="display: none; margin-top: 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <i data-lucide="history" style="width: 20px; height: 20px; color: var(--neon-cyan); filter: drop-shadow(0 0 5px var(--neon-cyan-glow));"></i>
+                    <span style="color: var(--text-primary); font-size: 0.95rem; font-weight: 600;">ประวัติไฟล์ข้อมูล (ดาวน์โหลดเวอร์ชันเก่า)</span>
+                </div>
+                <button class="btn btn-secondary" onclick="document.getElementById('download-history-panel').style.display='none'" style="padding: 4px 12px; font-size: 0.8rem;">
+                    <i data-lucide="x" style="width: 14px; height: 14px;"></i> ปิด
+                </button>
+            </div>
+            <div id="download-history-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto;">
+                <div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 0.85rem;">
+                    <i data-lucide="loader" style="width: 18px; height: 18px; animation: spin 1s linear infinite; vertical-align: middle;"></i> กำลังโหลดประวัติ...
+                </div>
             </div>
         </section>
 
