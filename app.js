@@ -3977,7 +3977,8 @@ function _fmtDateTH(iso) {
     return `${d.getDate()} ${_thaiMonths[d.getMonth()]} ${y} เวลา ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} น.`;
 }
 // fiscal year from JS Date: Oct-Dec → year+543, Jan-Sep → year+542
-function _fyFromDate(d) { return d.getMonth() >= 9 ? d.getFullYear() + 543 : d.getFullYear() + 542; }
+// Thai FY: Oct(9)-Dec(11) → next Buddhist year; Jan(0)-Sep(8) → current Buddhist year
+function _fyFromDate(d) { return d.getMonth() >= 9 ? d.getFullYear() + 544 : d.getFullYear() + 543; }
 
 function filterDownloadHistory() {
     if (!_dhCommits) return;
